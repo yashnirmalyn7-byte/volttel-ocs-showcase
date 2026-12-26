@@ -38,8 +38,8 @@ public class TrafficSimulator {
             "Zero locks, zero network hops per charging request; sub-ms deterministic execution."
         ),
         new ScenarioMeta(
-            "VELOCITY_STORM", "Velocity / Burst Storm", "TTL 60s", 20, 45,
-            "Hammers 3 hotspot subscribers (1001, 1002, 1003) rapidly to breach 60s TTL burst thresholds.",
+            "VELOCITY_STORM", "Velocity / Burst Storm", "TTL 60s", 20, 30,
+            "Spreads rapid traffic across 15 subscribers (1001–1015) so you can watch green → amber throttle → red block unfold smoothly.",
             "Native USING TTL 60 SECONDS Sliding Window",
             "No Redis sidecar or cron cleanup — expired rows auto-evict inside VoltDB RAM so traffic self-heals."
         ),
@@ -155,7 +155,7 @@ public class TrafficSimulator {
         if (sc == null) return Math.max(1, targetTps.get());
         return switch (sc) {
             case "NORMAL_RUSH" -> Math.max(targetTps.get(), 30);
-            case "VELOCITY_STORM" -> Math.max(targetTps.get(), 45);
+            case "VELOCITY_STORM" -> Math.max(targetTps.get(), 30);
             case "SIMBOX_WAVE" -> Math.max(targetTps.get(), 20);
             case "PARTITION_BURST" -> Math.max(targetTps.get(), 60);
             case "MULTI_PART_MIX" -> Math.max(targetTps.get(), 30);
@@ -200,7 +200,7 @@ public class TrafficSimulator {
         long units = "DATA".equals(svc) ? (512L + rng.nextInt(4096)) : (30L + rng.nextInt(180));
 
         if ("VELOCITY_STORM".equals(sc)) {
-            subId = 1001L + rng.nextInt(3); // hotspot burst on 1001..1003
+            subId = 1001L + rng.nextInt(15); // spread burst across 1001..1015 for a smoother green -> amber -> red ramp
             towerId = SeedData.HOME_TOWERS.get(0);
         } else if ("SIMBOX_WAVE".equals(sc)) {
             subId = 1004L + rng.nextInt(6);
@@ -253,7 +253,11 @@ public class TrafficSimulator {
             .orElseThrow(() -> new IllegalArgumentException("Unknown scenario: " + scenarioId));
 
         // Pre-seed healthy wallet for hotspot targets so the scenario tells a clean story
-        if ("VELOCITY_STORM".equals(meta.id()) || "PARTITION_BURST".equals(meta.id())) {
+        if ("VELOCITY_STORM".equals(meta.id())) {
+            for (long sid = 1001L; sid <= 1015L; sid++) {
+                try { engine.topUpSubscriber(sid, 40_000_000L, 5_242_880L, 7200L); } catch (Exception ignored) {}
+            }
+        } else if ("PARTITION_BURST".equals(meta.id())) {
             for (long sid = 1001L; sid <= 1003L; sid++) {
                 try { engine.topUpSubscriber(sid, 40_000_000L, 5_242_880L, 7200L); } catch (Exception ignored) {}
             }
