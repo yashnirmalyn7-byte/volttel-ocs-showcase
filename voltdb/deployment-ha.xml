@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<deployment>
+    <!-- 2-Node Synchronous High-Availability Cluster (K-Safety = 1)
+         2 hosts x 1 site/host = 2 execution sites = 1 primary + 1 full synchronous replica -->
+    <cluster hostcount="2" sitesperhost="1" kfactor="1" />
+
+    <httpd enabled="true">
+        <jsonapi enabled="true" />
+    </httpd>
+
+    <commandlog enabled="false" />
+    <snapshot prefix="volttel" frequency="5m" retain="3" enabled="false" />
+
+    <export>
+        <configuration enabled="true" target="policy_export" type="file">
+            <property name="type">csv</property>
+            <property name="nonce">volttel_policy</property>
+            <property name="outdir">/opt/voltdb/export</property>
+        </configuration>
+    </export>
+</deployment>

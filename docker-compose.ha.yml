@@ -1,0 +1,77 @@
+# VoltTel OCS — Optional 2-Node High-Availability VoltDB 15.2.0 Cluster (kfactor=1)
+#
+# Every partition is synchronously replicated across BOTH nodes — fits comfortably in 4 GB RAM.
+#
+# Usage:
+#   docker compose down -v
+#   docker compose -f docker-compose.ha.yml up -d
+#   VOLTDB_CONTAINER=volttel-voltdb-1 ./voltdb/init-db.sh
+#   VOLTDB_HOSTS=127.0.0.1:21212,127.0.0.1:21213 ./start.sh
+#
+# Live failover test:
+#   docker stop volttel-voltdb-2   # node1 keeps serving with zero downtime!
+#   docker start volttel-voltdb-2  # replica rejoins automatically
+
+x-voltdb-common: &voltdb-common
+  image: ${VOLTDB_IMAGE:-voltactivedata/volt-developer-edition:15.2.0_voltdb}
+  platform: linux/amd64
+  networks:
+    - volttel-ha
+  healthcheck:
+    test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/21212' 2>/dev/null"]
+    interval: 15s
+    timeout: 5s
+    retries: 20
+    start_period: 30s
+
+services:
+  voltdb-node1:
+    <<: *voltdb-common
+    container_name: volttel-voltdb-1
+    hostname: voltdb-node1
+    ports:
+      - "21212:21212"
+      - "8080:8080"
+    volumes:
+      - ${VOLTDB_LICENSE:-./license.xml}:/opt/voltdb/license.xml:ro
+      - ./voltdb/deployment-ha.xml:/opt/voltdb/config/deployment.xml:ro
+      - ./voltdb/schema.sql:/opt/voltdb/config/schema.sql:ro
+      - ./voltdb/export/node1:/opt/voltdb/export
+      - volttel_ha_1:/var/voltdb
+    command: >
+      bash -c "
+        mkdir -p /var/voltdb /opt/voltdb/export &&
+        if [ ! -f /var/voltdb/voltdbroot/config/deployment.xml ]; then
+          voltdb init --force -C /opt/voltdb/config/deployment.xml -l /opt/voltdb/license.xml -D /var/voltdb;
+        fi &&
+        voltdb start -D /var/voltdb --count=2 --host=voltdb-node1,voltdb-node2 --ignore=thp
+      "
+
+  voltdb-node2:
+    <<: *voltdb-common
+    container_name: volttel-voltdb-2
+    hostname: voltdb-node2
+    ports:
+      - "21213:21212"
+    volumes:
+      - ${VOLTDB_LICENSE:-./license.xml}:/opt/voltdb/license.xml:ro
+      - ./voltdb/deployment-ha.xml:/opt/voltdb/config/deployment.xml:ro
+      - ./voltdb/schema.sql:/opt/voltdb/config/schema.sql:ro
+      - ./voltdb/export/node2:/opt/voltdb/export
+      - volttel_ha_2:/var/voltdb
+    command: >
+      bash -c "
+        mkdir -p /var/voltdb /opt/voltdb/export &&
+        if [ ! -f /var/voltdb/voltdbroot/config/deployment.xml ]; then
+          voltdb init --force -C /opt/voltdb/config/deployment.xml -l /opt/voltdb/license.xml -D /var/voltdb;
+        fi &&
+        voltdb start -D /var/voltdb --count=2 --host=voltdb-node1,voltdb-node2 --ignore=thp
+      "
+
+networks:
+  volttel-ha:
+    driver: bridge
+
+volumes:
+  volttel_ha_1:
+  volttel_ha_2:

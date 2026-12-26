@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VoltTel OCS — Automated 5G Charging &amp; Policy Showcase</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Persistent Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark">⚡</div>
+      <div>
+        <h1>VoltTel <span class="accent">OCS</span></h1>
+        <p class="subtitle">5G Real-Time Online Charging &amp; Policy Control · Automated Technical Showcase</p>
+      </div>
+    </div>
+    <div class="header-badges">
+      <span id="engineBadge" class="badge badge-demo">CONNECTING...</span>
+      <span id="clusterBadge" class="badge badge-muted">0 nodes · 4 partitions</span>
+      <button id="reconnectBtn" class="btn btn-ghost btn-sm" title="Retry connection to live VoltDB cluster">↻ Reconnect</button>
+    </div>
+  </header>
+
+  <!-- Persistent Automated Real-Time Simulator Strip -->
+  <section class="sim-bar">
+    <div class="sim-primary">
+      <button id="simToggleBtn" class="btn btn-primary">▶ Start Live Traffic</button>
+      <div class="slider-group">
+        <label for="tpsSlider">Target TPS: <strong id="tpsVal" class="mono">20</strong></label>
+        <input id="tpsSlider" type="range" min="1" max="150" value="20" />
+      </div>
+      <div class="sim-status">
+        <span id="simLiveDot" class="dot"></span>
+        <span id="simMessage" class="muted">Idle — click Start Live Traffic or launch a scenario</span>
+      </div>
+    </div>
+    <div class="sim-quick-scenarios">
+      <span class="label-xs">QUICK SCENARIOS:</span>
+      <button class="pill" data-scenario="NORMAL_RUSH">5G Rush</button>
+      <button class="pill pill-amber" data-scenario="VELOCITY_STORM">Burst Storm</button>
+      <button class="pill pill-rose" data-scenario="SIMBOX_WAVE">SIM-Box Wave</button>
+      <button class="pill pill-purple" data-scenario="PARTITION_BURST">Hotspot Skew</button>
+      <button class="pill pill-cyan" data-scenario="MULTI_PART_MIX">Multi-P Mix</button>
+      <button class="pill pill-indigo" data-scenario="ROAMING_WAVE">Roaming Surge</button>
+      <button id="stopScenarioBtn" class="pill pill-stop hidden">■ Stop</button>
+    </div>
+    <div id="scenarioProgressWrap" class="progress-wrap hidden">
+      <div class="progress-meta">
+        <span id="scenarioProgressLabel" class="mono">Scenario</span>
+        <span id="scenarioRemaining" class="mono">0s</span>
+      </div>
+      <div class="progress-track"><div id="scenarioProgressBar" class="progress-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- Navigation Tabs -->
+  <nav class="tabs">
+    <button class="tab active" data-tab="telemetry">Live Telemetry</button>
+    <button class="tab" data-tab="scenarios">Scenarios &amp; Stress Test</button>
+    <button class="tab" data-tab="cluster">Partitions &amp; Cluster</button>
+    <button class="tab" data-tab="subscriber">Subscriber &amp; TTL Inspector</button>
+    <button class="tab" data-tab="policy">Policy Engine &amp; SQL Lab</button>
+    <button class="tab" data-tab="streams">Streams, Kafka &amp; Webhooks</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: LIVE TELEMETRY -->
+    <section id="tab-telemetry" class="tab-panel active">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Live Throughput</div>
+          <div id="kpiLiveTps" class="kpi-val mono">0 <span class="unit">TPS</span></div>
+          <div id="kpiSimTotal" class="kpi-sub mono">0 sim events</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Single-Partition Latency</div>
+          <div id="kpiSpLatency" class="kpi-val mono cyan">— <span class="unit">ms</span></div>
+          <div id="kpiSpSub" class="kpi-sub mono">p50 — · p99 —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Multi-Partition Latency</div>
+          <div id="kpiMpLatency" class="kpi-val mono purple">— <span class="unit">ms</span></div>
+          <div id="kpiMpSub" class="kpi-sub mono">p50 — · p99 —</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">60s TTL Window Rows</div>
+          <div id="kpiWindowRows" class="kpi-val mono amber">0</div>
+          <div class="kpi-sub">Auto-evicted, zero cron</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Revenue Charged</div>
+          <div id="kpiRevenue" class="kpi-val mono green">$0.00</div>
+          <div id="kpiDecisions" class="kpi-sub mono">0 granted · 0 blocked</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Policy Alerts Exported</div>
+          <div id="kpiAlerts" class="kpi-val mono rose">0</div>
+          <div id="kpiStreamStatus" class="kpi-sub mono">Stream ready</div>
+        </div>
+      </div>
+
+      <div class="chart-grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Rolling 60s Throughput &amp; Decisions</h3>
+            <div class="legend">
+              <span class="leg"><i style="background:#10b981"></i>Granted</span>
+              <span class="leg"><i style="background:#f59e0b"></i>Throttled</span>
+              <span class="leg"><i style="background:#38bdf8"></i>Surcharge</span>
+              <span class="leg"><i style="background:#f43f5e"></i>Blocked/Rej</span>
+            </div>
+          </div>
+          <svg id="tpsChart" viewBox="0 0 720 220" class="chart-svg"></svg>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Single-Partition vs Multi-Partition Latency (ms)</h3>
+            <div class="legend">
+              <span class="leg"><i style="background:#22d3ee"></i>Single-P Avg</span>
+              <span class="leg"><i style="background:#a78bfa"></i>Multi-P Avg</span>
+            </div>
+          </div>
+          <svg id="latChart" viewBox="0 0 720 220" class="chart-svg"></svg>
+        </div>
+      </div>
+
+      <div class="chart-grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Live Cell Tower Load Grid</h3>
+            <span class="muted small">Materialized view: <code>mv_tower_load</code></span>
+          </div>
+          <div id="towerGrid" class="tower-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Decision Breakdown &amp; Alert Summary</h3>
+            <span class="muted small">Inline MVs: <code>mv_decision_stats</code></span>
+          </div>
+          <div id="mvSummaryBox" class="mv-box"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Real-Time CDR Stream</h3>
+          <span class="muted small">Last 40 events · <code>cdr_events</code> (TTL 600s)</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Event ID</th><th>Sub ID</th><th>Type</th><th>Svc</th><th>Tower</th><th>Units</th><th>Charge</th><th>Balance</th><th>Decision</th><th>Reason</th>
+              </tr>
+            </thead>
+            <tbody id="cdrTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SCENARIOS & STRESS TEST -->
+    <section id="tab-scenarios" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>One-Click Automated Interview Scenarios</h3>
+          <span class="muted small">Each scenario drives real charging traffic and highlights a specific VoltDB architectural differentiator.</span>
+        </div>
+        <div id="scenarioCards" class="scenario-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Traffic Mix Tuning (Baseline Continuous Mode)</h3>
+          <button id="saveMixBtn" class="btn btn-sm btn-primary">Apply Mix</button>
+        </div>
+        <div class="mix-grid">
+          <label>Roaming % <strong id="mixRoamVal" class="mono">15%</strong>
+            <input id="mixRoam" type="range" min="0" max="100" value="15" />
+          </label>
+          <label>Multi-Partition Transfer % <strong id="mixTransferVal" class="mono">8%</strong>
+            <input id="mixTransfer" type="range" min="0" max="60" value="8" />
+          </label>
+          <label>Voice vs Data % <strong id="mixVoiceVal" class="mono">25%</strong>
+            <input id="mixVoice" type="range" min="0" max="100" value="25" />
+          </label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Custom Async Stress-Test Lab</h3>
+          <span class="muted small">Compare balanced Single-P vs Multi-P 2PC vs Hot-Key Skew side by side</span>
+        </div>
+        <div class="bench-form">
+          <label>Run Label <input id="benchLabel" type="text" placeholder="e.g. Balanced 4P" /></label>
+          <label>Requests <input id="benchCount" type="number" min="20" max="2000" value="300" /></label>
+          <label>Concurrency <input id="benchConc" type="number" min="1" max="32" value="12" /></label>
+          <label>Multi-Part % <input id="benchMp" type="number" min="0" max="100" value="10" /></label>
+          <label>Hot-Key Skew % <input id="benchHk" type="number" min="0" max="100" value="0" /></label>
+          <button id="runBenchBtn" class="btn btn-primary">Run Benchmark</button>
+        </div>
+        <div id="benchResultWrap" class="chart-grid-2" style="margin-top:16px">
+          <div>
+            <h4 class="subhead">Throughput Comparison (TPS)</h4>
+            <svg id="benchTpsChart" viewBox="0 0 600 200" class="chart-svg"></svg>
+          </div>
+          <div>
+            <h4 class="subhead">Single-P vs Multi-P Avg Latency (ms)</h4>
+            <svg id="benchLatChart" viewBox="0 0 600 200" class="chart-svg"></svg>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead>
+              <tr><th>Label</th><th>Reqs</th><th>Conc</th><th>MP%</th><th>Hot%</th><th>TPS</th><th>p50</th><th>p95</th><th>p99</th><th>SP Avg</th><th>MP Avg</th><th>Partition Split</th></tr>
+            </thead>
+            <tbody id="benchTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PARTITIONS & CLUSTER -->
+    <section id="tab-cluster" class="tab-panel">
+      <div class="chart-grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Live Partition Hit Distribution</h3>
+            <span class="muted small">Deterministic routing on <code>subscriber_id</code></span>
+          </div>
+          <svg id="partHitChart" viewBox="0 0 640 220" class="chart-svg"></svg>
+          <p class="muted small" style="margin-top:8px">Try launching <strong>Hotspot Skew</strong> to watch a single partition spike while sibling partitions stay cool — demonstrating shared-nothing single-threaded execution.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Cluster Topology &amp; K-Safety</h3>
+            <span id="kSafetyBadge" class="badge badge-muted">kfactor=0</span>
+          </div>
+          <div id="clusterNodesBox" class="nodes-box"></div>
+          <div class="callout-box">
+            <strong>HA Failover Commands (2-Node k=1)</strong>
+            <pre>docker compose down -v
+docker compose -f docker-compose.ha.yml up -d
+VOLTDB_CONTAINER=volttel-voltdb-1 ./voltdb/init-db.sh
+VOLTDB_HOSTS=127.0.0.1:21212,127.0.0.1:21213 ./start.sh
+docker stop volttel-voltdb-2   # Zero downtime failover!</pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Live <code>@Statistics TABLE</code> Partition Tuple Counts</h3>
+          <span class="muted small">Co-located tables: <code>SUBSCRIBERS</code>, <code>CDR_EVENTS</code>, <code>USAGE_WINDOW_EVENTS</code></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Table</th><th>Partition ID</th><th>Tuple Count</th><th>Allocated Mem (KB)</th></tr></thead>
+            <tbody id="partStatsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Architect Talking Points — Determinism &amp; Concurrency</h3>
+        <div class="arch-notes">
+          <div class="note-card">
+            <h4>Zero Lock Contention</h4>
+            <p>Each partition owns its data on a single CPU thread. <code>ReserveQuota</code> runs start-to-finish serially with zero mutexes, latches, or row locks.</p>
+          </div>
+          <div class="note-card">
+            <h4>Strict Determinism</h4>
+            <p>Stored procedures use <code>getTransactionTime()</code> — never <code>System.currentTimeMillis()</code> or random UUIDs — guaranteeing primary and <code>kfactor=1</code> replicas stay byte-identical.</p>
+          </div>
+          <div class="note-card">
+            <h4>Zero-Hop Local Joins</h4>
+            <p><code>tariff_plans</code>, <code>policy_rules</code>, and <code>cell_towers</code> are replicated on every partition, so charging lookups never cross the network.</p>
+          </div>
+          <div class="note-card">
+            <h4>Integer Micros Arithmetic</h4>
+            <p>All wallet amounts are stored as integer micros (<code>$1 = 1,000,000</code>), preventing IEEE-754 floating-point drift across millions of CCR events.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SUBSCRIBER & TTL INSPECTOR -->
+    <section id="tab-subscriber" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Subscriber &amp; 60s TTL Sliding-Window Inspector</h3>
+          <div class="inline-controls">
+            <select id="subSelect"></select>
+            <button id="inspectBtn" class="btn btn-sm btn-ghost">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="subProfileBox" class="sub-profile-grid"></div>
+        <div class="manual-actions">
+          <select id="manualSvc"><option value="DATA">DATA (1024 KB)</option><option value="VOICE">VOICE (120 sec)</option></select>
+          <select id="manualTower">
+            <option value="US-WEST-01">US-WEST-01 (Home US)</option>
+            <option value="US-EAST-01">US-EAST-01 (Home US)</option>
+            <option value="JP-TOK-01">JP-TOK-01 (Roam JP)</option>
+            <option value="UK-LON-01">UK-LON-01 (Roam UK)</option>
+            <option value="BR-SAO-01">BR-SAO-01 (Roam BR)</option>
+          </select>
+          <button id="manualReserveBtn" class="btn btn-sm btn-primary">Send CCR-I</button>
+          <button id="manualTopUpBtn" class="btn btn-sm btn-ghost">Top-Up +$25 / 5GB</button>
+          <button id="manualTransferBtn" class="btn btn-sm btn-ghost">Transfer $1 → Next Sub</button>
+          <span id="manualResult" class="mono small muted"></span>
+        </div>
+      </div>
+
+      <div class="chart-grid-2">
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Live 60s TTL Window (<code>usage_window_events</code>)</h3>
+            <span id="winCountBadge" class="badge badge-amber">0 rows</span>
+          </div>
+          <div id="ttlWindowList" class="ttl-list"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Active Sessions (<code>active_sessions</code>)</h3>
+            <span class="muted small">Click Reconcile to fire CCR-T refund</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Session</th><th>Svc</th><th>Tower</th><th>Reserved</th><th>QoS</th><th>State</th><th>Action</th></tr></thead>
+              <tbody id="subSessionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Recent Subscriber CDRs</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Event</th><th>Type</th><th>Svc</th><th>Tower</th><th>Req</th><th>Granted</th><th>Charge</th><th>Decision</th><th>Reason</th></tr></thead>
+            <tbody id="subCdrsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: POLICY ENGINE & SQL LAB -->
+    <section id="tab-policy" class="tab-panel">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Replicated PCRF Policy Rules (Live Cluster-Wide Toggle)</h3>
+          <span class="muted small">Updates take effect on the very next transaction across all partitions.</span>
+        </div>
+        <div id="policyRulesGrid" class="rules-grid"></div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Live <code>@AdHoc</code> SQL Inspector</h3>
+          <div class="sql-presets">
+            <button class="pill" data-sql="SELECT * FROM mv_decision_stats ORDER BY event_count DESC;">mv_decision_stats</button>
+            <button class="pill" data-sql="SELECT * FROM mv_tower_load ORDER BY event_count DESC;">mv_tower_load</button>
+            <button class="pill" data-sql="SELECT * FROM mv_alert_summary ORDER BY alert_count DESC;">mv_alert_summary</button>
+            <button class="pill" data-sql="SELECT * FROM mv_subscriber_tier ORDER BY plan_id;">mv_subscriber_tier</button>
+            <button class="pill" data-sql="SELECT COUNT(*) AS live_window_rows FROM usage_window_events;">TTL count</button>
+            <button class="pill" data-sql="exec @Statistics TABLE, 0;">@Statistics TABLE</button>
+          </div>
+        </div>
+        <textarea id="sqlInput" rows="3" class="sql-editor">SELECT * FROM mv_decision_stats ORDER BY event_count DESC;</textarea>
+        <div class="sql-actions">
+          <button id="runSqlBtn" class="btn btn-primary btn-sm">Execute SQL</button>
+          <span id="sqlMeta" class="mono small muted"></span>
+        </div>
+        <div id="sqlOutput" class="table-wrap" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- TAB 6: STREAMS, KAFKA & WEBHOOKS -->
+    <section id="tab-streams" class="tab-panel">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Export Stream Events</div>
+          <div id="stExported" class="kpi-val mono cyan">0</div>
+          <div class="kpi-sub"><code>policy_event_stream</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Kafka Bridge</div>
+          <div id="stKafkaStatus" class="kpi-val mono">STANDBY</div>
+          <div id="stKafkaTopic" class="kpi-sub mono">volttel.policy.events</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Kafka Produced / Consumed</div>
+          <div id="stKafkaCounts" class="kpi-val mono green">0 / 0</div>
+          <div class="kpi-sub">Start <code>docker-compose.kafka.yml</code></div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">HMAC Webhooks Sent / OK</div>
+          <div id="stWebhookCounts" class="kpi-val mono amber">0 / 0</div>
+          <div class="kpi-sub"><code>X-VoltTel-Signature</code></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Live Policy Export Stream Events</h3>
+          <button id="testStreamBtn" class="btn btn-sm btn-primary">Send Test Stream Event</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Alert ID</th><th>Sub</th><th>Type</th><th>Severity</th><th>Action</th><th>Tower</th><th>Source</th><th>Details</th></tr></thead>
+            <tbody id="streamEventsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="chart-grid-2">
+        <div class="panel">
+          <h3>Built-in HMAC Webhook Sink (<code>/api/webhook/sink</code>)</h3>
+          <div id="webhookLogBox" class="log-box"></div>
+        </div>
+        <div class="panel">
+          <h3>Live Kafka Consumer Log</h3>
+          <div id="kafkaLogBox" class="log-box"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

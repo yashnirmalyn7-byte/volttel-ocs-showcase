@@ -1,0 +1,21 @@
+# Local secrets & licenses (NEVER commit)
+.env
+license.xml
+*.license
+*.xml.bak
+
+# Maven build outputs
+target/
+*.jar
+
+# VoltDB runtime & export artifacts
+voltdb/export/
+voltdbroot/
+*.vpt
+*.log
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.DS_Store

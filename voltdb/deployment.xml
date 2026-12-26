@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<deployment>
+    <!-- Single-Node 4-Partition Cluster for fast local technical deep-dive demos -->
+    <cluster hostcount="1" sitesperhost="4" kfactor="0" />
+
+    <!-- HTTP endpoint for /api/2.0 JSON gateway -->
+    <httpd enabled="true">
+        <jsonapi enabled="true" />
+    </httpd>
+
+    <!-- Command logging & automatic snapshots disabled for Developer Edition -->
+    <commandlog enabled="false" />
+    <snapshot prefix="volttel" frequency="5m" retain="3" enabled="false" />
+
+    <!-- Export Target: streams real-time policy/PCRF events to rolling CSV files -->
+    <export>
+        <configuration enabled="true" target="policy_export" type="file">
+            <property name="type">csv</property>
+            <property name="nonce">volttel_policy</property>
+            <property name="outdir">/opt/voltdb/export</property>
+        </configuration>
+    </export>
+</deployment>
